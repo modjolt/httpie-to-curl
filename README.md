@@ -33,7 +33,7 @@ pip install https://github.com/modjolt/httpie-to-curl/releases/download/v2/httpi
 
 Everything else is the HTTPie you know.
 
-**Asked for in** [cli #325](https://github.com/httpie/cli/issues/325).
+**Asked for in** [cli #325](https://github.com/httpie/cli/issues/325) ([our answer](https://github.com/httpie/cli/issues/325#issuecomment-7819158631)).
 
 ## Install
 
@@ -99,7 +99,7 @@ To go back: `uv tool install --force httpie`, `pipx install --force httpie`, or 
 | macOS | Native. | 2026-12-17, on a Mac. Code: HTTPie 3.2.4, mod tree `5019ec3cf0641956c2c6243db2e21a6c2398e652`. Evidence: `curl-command/images/http-curl.gif` in that tree. Checks: `curl-command`, `same-request` and `stock-unchanged`. |
 | Linux | The app can run on Linux. | Not recorded. |
 
-Needs uv and Python 3. The download at the top needs no ModJolt.
+No Node.js requirement. Needs uv and Python 3. The download at the top needs no ModJolt; it was tried on Linux, Windows and an Intel Mac in GitHub Actions and on an Apple silicon Mac.
 
 ## Licence
 
