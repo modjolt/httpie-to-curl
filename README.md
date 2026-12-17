@@ -96,7 +96,7 @@ To go back, install `httpie==3.2.4` the same way.
 
 | | Application runtime | Check record |
 |---|---|---|
-| macOS | Native. | 2026-12-17, on a Mac. Code: cli 3.2.4, mod tree `5019ec3cf0641956c2c6243db2e21a6c2398e652`. Evidence: `curl-command/images/http-curl.gif` in that tree. Checks: `curl-command`, `same-request` and `stock-unchanged`. |
+| macOS | Native. | 2026-12-17, on a Mac. Code: HTTPie 3.2.4, mod tree `5019ec3cf0641956c2c6243db2e21a6c2398e652`. Evidence: `curl-command/images/http-curl.gif` in that tree. Checks: `curl-command`, `same-request` and `stock-unchanged`. |
 | Linux | The app can run on Linux. | Not recorded. |
 
 Needs uv and Python 3. The download at the top needs no ModJolt.
