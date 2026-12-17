@@ -1,0 +1,659 @@
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index 0497ac35089908ee7b03d56f962c799db7444d50..a7f8088c573bbe6dd499f3cbb10e65c03d81a126 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -3,6 +3,10 @@
+ This document records all notable changes to [HTTPie](https://httpie.io).
+ This project adheres to [Semantic Versioning](https://semver.org/).
+ 
++## Unreleased
++
++- Added `--curl` to print the request as a curl command without sending it. ([#325](https://github.com/httpie/cli/issues/325))
++
+ ## [3.2.4](https://github.com/httpie/cli/compare/3.2.3...3.2.4) (2024-11-01)
+ 
+ - Fix default certs loading and unpin `requests`. ([#1596](https://github.com/httpie/cli/issues/1596))
+diff --git a/docs/README.md b/docs/README.md
+index 51dff51aec74231753fb6f0a64e5356092a455b7..b2d5288ca21c1f083939f4a44e174e3a2b5a7121 100644
+--- a/docs/README.md
++++ b/docs/README.md
+@@ -1274,6 +1274,30 @@ You can also use the `--offline` mode for debugging and exploring HTTP and HTTPi
+ are printed. You can customize the output with the usual [output options](#output-options), with the exception where there
+ is no response to be printed. You can use `--offline` in combination with all the other options (e.g. `--session`).
+ 
++### curl command
++
++Use `--curl` to print the request as a [curl](https://curl.se) command for someone who does not have HTTPie. Nothing is sent:
++
++```bash
++$ http --curl PUT pie.dev/put X-API-Token:123 name=John
++```
++
++```bash
++curl -X PUT http://pie.dev/put \
++  -H 'Accept: application/json, */*;q=0.5' \
++  -H 'Content-Type: application/json' \
++  -H 'X-API-Token: 123' \
++  -d '{"name": "John"}'
++```
++
++The command is built from the finished request, so [sessions](#sessions), [authentication](#authentication), `.netrc`, and your [default options](#default-options) are included.
++That also means it can contain passwords, tokens, and cookies. HTTPie reminds you on `stderr` when it does.
++
++Options for the connection and for saving the response are translated too: `--follow`, `--timeout`, `--proxy`, `--verify`, `--ssl`, `--cert`, `--output`, and `--download`.
++Options for printing and formatting the response, such as `--headers` and `--pretty`, are not.
++The command is quoted for `sh`, `bash`, and `zsh`.
++`--curl` cannot be combined with `--compress`.
++
+ ## Cookies
+ 
+ HTTP clients send cookies to the server as regular [HTTP headers](#http-headers).
+diff --git a/extras/httpie-completion.fish b/extras/httpie-completion.fish
+index 102399a4ec3b4d0a04d4d435d1be78a91a8bc425..bc2f5bf79a4e865ec7f1e1edd5375d2ae12c6d83 100644
+--- a/extras/httpie-completion.fish
++++ b/extras/httpie-completion.fish
+@@ -82,6 +82,7 @@ complete -c http      -l ignore-netrc                                  -d 'Ignor
+ 
+ # Network
+ 
++complete -c http      -l curl             -d 'Print the request as a curl command but don\'t actually send it'
+ complete -c http      -l offline          -d 'Build the request and print it but don\'t actually send it'
+ complete -c http      -l proxy         -x -d 'String mapping protocol to the URL of the proxy'
+ complete -c http -s F -l follow           -d 'Follow 30x Location redirects'
+diff --git a/extras/man/http.1 b/extras/man/http.1
+index f0c49d8d655451703afc669407687d631414f89a..ea0ff7b73b370f083bb844227533ead240ffbbad 100644
+--- a/extras/man/http.1
++++ b/extras/man/http.1
+@@ -417,6 +417,16 @@ Ignore credentials from .netrc.
+ Build the request and print it but don\(gat actually send it.
+ 
+ 
++.IP "\fB\,--curl\/\fR"
++
++
++Print the request as a curl command but don\(gat actually send it.
++
++Sessions, authentication, and default options are applied first, so the
++command can contain passwords, tokens, and cookies.
++
++
++
+ .IP "\fB\,--proxy\/\fR \fI\,PROTOCOL:PROXY_URL\/\fR"
+ 
+ 
+diff --git a/extras/man/https.1 b/extras/man/https.1
+index 5158c63d3174c1eb974479ed1b7fc01008b0f2d7..26fcafffd3ffa10305feb6898a975fd67d927594 100644
+--- a/extras/man/https.1
++++ b/extras/man/https.1
+@@ -417,6 +417,16 @@ Ignore credentials from .netrc.
+ Build the request and print it but don\(gat actually send it.
+ 
+ 
++.IP "\fB\,--curl\/\fR"
++
++
++Print the request as a curl command but don\(gat actually send it.
++
++Sessions, authentication, and default options are applied first, so the
++command can contain passwords, tokens, and cookies.
++
++
++
+ .IP "\fB\,--proxy\/\fR \fI\,PROTOCOL:PROXY_URL\/\fR"
+ 
+ 
+diff --git a/httpie/cli/argparser.py b/httpie/cli/argparser.py
+index 9bf09b3b73c3ec9250b4ba96574340089a9e00ef..85a57def9b7a5f778cf8f7b7f92db43a0839b966 100644
+--- a/httpie/cli/argparser.py
++++ b/httpie/cli/argparser.py
+@@ -184,6 +184,12 @@ class HTTPieArgumentParser(BaseHTTPieArgumentParser):
+         elif self.has_stdin_data:
+             self._body_from_file(self.env.stdin)
+ 
++        if self.args.curl:
++            if self.args.compress:
++                self.error('cannot combine --curl and --compress')
++            if self.args.method == 'HEAD' and (self.args.data or self.args.files):
++                self.error('curl cannot send a HEAD request with a body')
++
+         if self.args.compress:
+             # TODO: allow --compress with --chunked / --multipart
+             if self.args.chunked:
+@@ -231,6 +237,9 @@ class HTTPieArgumentParser(BaseHTTPieArgumentParser):
+         """
+ 
+         self.args.output_file_specified = bool(self.args.output_file)
++        if self.args.curl:
++            # These options end up in the printed command instead.
++            return
+         if self.args.download:
+             # FIXME: Come up with a cleaner solution.
+             if not self.args.output_file and not self.env.stdout_isatty:
+diff --git a/httpie/cli/definition.py b/httpie/cli/definition.py
+index 843b29c9cf7f83bf77de8283a17e2ac7ac6c4aa6..6fc8c57c13697abd4ce4f78455d607aeb8e07399 100644
+--- a/httpie/cli/definition.py
++++ b/httpie/cli/definition.py
+@@ -711,6 +711,19 @@ network.add_argument(
+     action='store_true',
+     short_help='Build the request and print it but don’t actually send it.'
+ )
++network.add_argument(
++    '--curl',
++    default=False,
++    action='store_true',
++    short_help='Print the request as a curl command but don’t actually send it.',
++    help="""
++    Print the request as a curl command but don’t actually send it.
++
++    Sessions, authentication, and default options are applied first, so the
++    command can contain passwords, tokens, and cookies.
++
++    """,
++)
+ network.add_argument(
+     '--proxy',
+     default=[],
+diff --git a/httpie/client.py b/httpie/client.py
+index a1da284a7cd5294114be5f3b98ef5952226b704a..62af1a7add64e7e8d6a653874765c3ef55ea75d7 100644
+--- a/httpie/client.py
++++ b/httpie/client.py
+@@ -91,6 +91,8 @@ def collect_messages(
+     request = requests.Request(**request_kwargs)
+     prepared_request = requests_session.prepare_request(request)
+     transform_headers(request, prepared_request)
++    if args.curl:
++        prepared_request._httpie_auth = request_kwargs['auth']
+     if args.path_as_is:
+         prepared_request.url = ensure_path_as_is(
+             orig_url=args.url,
+diff --git a/httpie/core.py b/httpie/core.py
+index d0c26dcbcceb9f5fc1bcd2dd98438415814bf944..da36f502362663e7c59d3d7ff36b8cc39c439b7a 100644
+--- a/httpie/core.py
++++ b/httpie/core.py
+@@ -179,6 +179,9 @@ def program(args: argparse.Namespace, env: Environment) -> ExitStatus:
+     final_response: Optional[requests.Response] = None
+     processing_options = ProcessingOptions.from_raw_args(args)
+ 
++    if args.curl:
++        return print_curl_command(args, env)
++
+     def separate():
+         getattr(env.stdout, 'buffer', env.stdout).write(MESSAGE_SEPARATOR_BYTES)
+ 
+@@ -267,6 +270,23 @@ def program(args: argparse.Namespace, env: Environment) -> ExitStatus:
+             args.output_file.close()
+ 
+ 
++def print_curl_command(args: argparse.Namespace, env: Environment) -> ExitStatus:
++    """Print the request as a curl command without sending it (`--curl`)."""
++    from .output.curl import to_curl
++
++    args.offline = True
++    messages = collect_messages(env, args=args)
++    # Only the request is needed. Stopping here leaves the session file as is.
++    request = next(messages)
++    messages.close()
++    command, notes = to_curl(args, request)
++    env.stdout.write(command + '\n')
++    env.stdout.flush()
++    for note in notes:
++        env.stderr.write(f'{env.program_name}: note: {note}\n')
++    return ExitStatus.SUCCESS
++
++
+ def print_debug_info(env: Environment):
+     env.stderr.writelines([
+         f'HTTPie {httpie_version}\n',
+diff --git a/httpie/output/curl.py b/httpie/output/curl.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..224dc0dfab4acb72c86fc1640fef37178f87a28c
+--- /dev/null
++++ b/httpie/output/curl.py
+@@ -0,0 +1,283 @@
++"""
++Translate a prepared request into an equivalent `curl` command (`--curl`).
++
++"""
++import argparse
++import os
++import re
++from typing import List, NamedTuple, Optional
++from urllib.parse import urlsplit, urlunsplit
++
++import requests
++from requests.auth import HTTPBasicAuth, HTTPDigestAuth
++from requests.utils import select_proxy
++from urllib3.util import SKIP_HEADER
++
++from ..cli.constants import HTTP_GET, HTTP_POST
++from ..client import DEFAULT_UA, FORM_CONTENT_TYPE
++from ..plugins.builtin import HTTPBearerAuth
++
++MAX_LINE_LENGTH = 80
++DEFAULT_MAX_REDIRECTS = 30
++
++# Headers curl works out by itself from the URL and the body.
++IMPLIED_HEADERS = {'host', 'content-length', 'connection'}
++
++# What HTTPie and `requests` add by default, and curl does not need.
++DEFAULT_HEADERS = {
++    'user-agent': DEFAULT_UA,
++    'accept': '*/*',
++    'accept-encoding': requests.utils.default_headers()['Accept-Encoding'],
++    'content-type': FORM_CONTENT_TYPE,
++}
++
++# What curl adds by itself unless told otherwise.
++CURL_OWN_HEADERS = ['User-Agent', 'Accept']
++
++TLS_VERSIONS = {
++    'ssl3': ['--sslv3'],
++    'tls1': ['--tlsv1.0', '--tls-max', '1.0'],
++    'tls1.1': ['--tlsv1.1', '--tls-max', '1.1'],
++    'tls1.2': ['--tlsv1.2', '--tls-max', '1.2'],
++    'tls1.3': ['--tlsv1.3'],
++}
++
++
++class CurlCommand(NamedTuple):
++    command: str
++    notes: List[str]
++
++
++def to_curl(
++    args: argparse.Namespace,
++    request: requests.PreparedRequest,
++) -> CurlCommand:
++    """
++    Return the curl command for the `request` HTTPie has just prepared.
++
++    The request has sessions, `.netrc`, auth plugins, and default options
++    applied already, so it is used for the URL, headers, and body. `args` are
++    only needed for what never becomes a part of the request itself.
++
++    """
++    notes = []
++    body_options = get_body_options(args, request, notes)
++    auth_options = get_auth_options(request, notes)
++    options = [
++        *get_method_options(request.method, has_body=bool(body_options)),
++        [get_url(request)],
++        *auth_options,
++        *get_header_options(
++            request,
++            skip_authorization=bool(auth_options),
++            has_body=bool(body_options),
++            is_multipart=is_multipart(args),
++        ),
++        *body_options,
++        *get_transport_options(args, request),
++    ]
++    if auth_options or {'authorization', 'cookie'} & {
++        name.lower() for name in request.headers
++    }:
++        notes.append('the command contains your credentials')
++    return CurlCommand(command=format_command(options), notes=notes)
++
++
++def format_command(options: List[List[str]]) -> str:
++    parts = ['curl', *(' '.join(map(quote, option)) for option in options)]
++    command = ' '.join(parts)
++    if len(command) <= MAX_LINE_LENGTH:
++        return command
++    # Keep `curl -X METHOD URL` together on the first line.
++    url_index = next(
++        i for i, option in enumerate(options, start=1) if len(option) == 1
++        and '://' in option[0]
++    )
++    head = ' '.join(parts[:url_index + 1])
++    return ' \\\n  '.join([head, *parts[url_index + 1:]])
++
++
++def quote(value: str) -> str:
++    """
++    >>> print(quote('plain'), quote("it's"))
++    plain 'it'\\''s'
++
++    """
++    if re.fullmatch(r'[\w@%+=:,./-]+', value, flags=re.ASCII):
++        return value
++    return "'" + value.replace("'", r"'\''") + "'"
++
++
++def get_method_options(method: str, has_body: bool) -> List[List[str]]:
++    if method == 'HEAD' and not has_body:
++        return [['--head']]
++    if method == (HTTP_POST if has_body else HTTP_GET):
++        return []
++    return [['-X', method]]
++
++
++def get_url(request: requests.PreparedRequest) -> str:
++    # Credentials in the URL are passed with `-u`.
++    url = urlsplit(request.url)
++    return urlunsplit(url._replace(
++        netloc=url.netloc.rpartition('@')[-1],
++        # Left as they are by `--path-as-is`, but curl would expand them.
++        path=re.sub(r'[\[\]{}]', lambda match: f'%{ord(match[0]):X}', url.path),
++    ))
++
++
++def get_auth_options(
++    request: requests.PreparedRequest,
++    notes: List[str],
++) -> List[List[str]]:
++    auth = getattr(request, '_httpie_auth', None)
++    if isinstance(auth, (HTTPBasicAuth, HTTPDigestAuth)):
++        options = [['-u', f'{auth.username}:{auth.password}']]
++        if isinstance(auth, HTTPDigestAuth):
++            options.insert(0, ['--digest'])
++        return options
++    if auth and not isinstance(auth, HTTPBearerAuth):
++        if type(auth).__name__ != 'ExplicitNullAuth':
++            notes.append(
++                f'{type(auth).__name__} comes from a plugin; only the headers'
++                f' it set for this one request are included'
++            )
++    return []
++
++
++def get_header_options(
++    request: requests.PreparedRequest,
++    skip_authorization: bool,
++    has_body: bool,
++    is_multipart: bool,
++) -> List[List[str]]:
++    options = []
++    present = set()
++    for name, value in request.headers.items():
++        key = name.lower()
++        if isinstance(value, bytes):
++            value = value.decode()
++        if value == SKIP_HEADER:
++            # Unset by the user (`User-Agent:`).
++            if key == 'host':
++                present.add(key)
++                options.append(['-H', f'{name}:'])
++            continue
++        present.add(key)
++        if key == 'host' and value != urlsplit(request.url).netloc:
++            options.append(['-H', f'{name}: {value}'])
++        if (
++            key in IMPLIED_HEADERS
++            or value == DEFAULT_HEADERS.get(key)
++            and (has_body or key != 'content-type')
++            or key == 'authorization' and skip_authorization
++            or key == 'transfer-encoding' and not has_body
++        ):
++            continue
++        if key == 'content-type' and is_multipart:
++            # curl picks its own boundary.
++            value = re.sub(r';\s*boundary=("[^"]*"|[^;]*)', '', value)
++            if value == 'multipart/form-data':
++                continue
++        # `Name;` is how curl spells a header with an empty value.
++        options.append(['-H', f'{name}: {value}' if value else f'{name};'])
++
++    unwanted = list(CURL_OWN_HEADERS)
++    if has_body and not is_multipart:
++        unwanted.append('Content-Type')
++    options.extend(
++        ['-H', f'{name}:'] for name in unwanted if name.lower() not in present
++    )
++    return options
++
++
++def is_multipart(args: argparse.Namespace) -> bool:
++    return bool((args.form and args.files) or args.multipart)
++
++
++def get_body_options(
++    args: argparse.Namespace,
++    request: requests.PreparedRequest,
++    notes: List[str],
++) -> List[List[str]]:
++    if is_multipart(args):
++        return [
++            get_form_option(name, value)
++            for name, value in args.multipart_data.items()
++        ]
++    if not request.body:
++        return []
++    path = get_file_path(args.data)
++    if path:
++        return [['--data-binary', f'@{path}']]
++    body = request.body
++    if isinstance(body, bytes):
++        try:
++            body = body.decode()
++        except UnicodeDecodeError:
++            body = None
++    if body is None or '\0' in body:
++        notes.append('the body is binary; pipe the same data to curl')
++        return [['--data-binary', '@-']]
++    # `-d` would take a leading `@` for a file name.
++    return [['--data-raw' if body.startswith('@') else '-d', body]]
++
++
++def get_file_path(file) -> Optional[str]:
++    name = getattr(file, 'name', None)
++    if isinstance(name, str) and os.path.isfile(name):
++        return name
++
++
++def get_form_option(name: str, value) -> List[str]:
++    if isinstance(value, tuple):
++        _, file, content_type = (*value, None)[:3]
++        path = file.name
++        if re.search(r'[;,"\\]', path):
++            path = '"{}"'.format(re.sub(r'(["\\])', r'\\\1', path))
++        suffix = f';type={content_type}' if content_type else ''
++        return ['-F', f'{name}=@{path}{suffix}']
++    if re.match(r'[@<"]', value) or ';' in value:
++        # These mean something to `-F`.
++        return ['--form-string', f'{name}={value}']
++    return ['-F', f'{name}={value}']
++
++
++def get_transport_options(
++    args: argparse.Namespace,
++    request: requests.PreparedRequest,
++) -> List[List[str]]:
++    options = []
++    if args.path_as_is:
++        options.append(['--path-as-is'])
++    if args.follow:
++        options.append(['-L'])
++        if args.max_redirects != DEFAULT_MAX_REDIRECTS:
++            options.append(['--max-redirs', str(args.max_redirects)])
++    if args.timeout:
++        options.append(['--connect-timeout', f'{args.timeout:g}'])
++    proxy = select_proxy(request.url, {p.key: p.value for p in args.proxy})
++    if proxy:
++        options.append(['-x', proxy])
++    if args.verify.lower() in {'no', 'false'}:
++        options.append(['-k'])
++    elif args.verify.lower() not in {'yes', 'true'}:
++        is_directory = os.path.isdir(args.verify)
++        options.append(['--capath' if is_directory else '--cacert', args.verify])
++    if args.ssl_version in TLS_VERSIONS:
++        options.append(TLS_VERSIONS[args.ssl_version])
++    if args.ciphers:
++        options.append(['--ciphers', args.ciphers])
++    if args.cert:
++        options.append(['--cert', str(args.cert)])
++        if args.cert_key:
++            options.append(['--key', str(args.cert_key)])
++            if args.cert_key_pass.value:
++                options.append(['--pass', args.cert_key_pass.value])
++    if args.stream:
++        options.append(['-N'])
++    if args.output_file_specified:
++        options.append(['-o', args.output_file.name])
++    elif args.download:
++        options.append(['-OJ'])
++    return options
+diff --git a/tests/test_curl.py b/tests/test_curl.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..c98737bda3f42ab011ad2f0187a658d887a8893d
+--- /dev/null
++++ b/tests/test_curl.py
+@@ -0,0 +1,158 @@
++import json
++import os
++import shlex
++import shutil
++import subprocess
++
++import pytest
++
++from httpie.compat import is_windows
++from httpie.status import ExitStatus
++from .fixtures import BIN_FILE_PATH, FILE_PATH, JSON_FILE_PATH
++from .utils import MockEnvironment, StdinBytesIO, http
++
++URL = 'http://this-should.never-resolve/foo'
++JSON_HEADERS = [
++    '-H', 'Accept: application/json, */*;q=0.5',
++    '-H', 'Content-Type: application/json',
++]
++
++
++def to_curl(*args, **kwargs):
++    # `http()` sets a timeout by default.
++    r = http('--timeout=0', '--curl', *args, **kwargs)
++    command = shlex.split(r.replace('\\\n', ' '))
++    assert command[0] == 'curl'
++    return command[1:]
++
++
++@pytest.mark.parametrize('args, expected', [
++    ([URL], [URL]),
++    ([URL, 'a==1', 'b==x y'], [URL + '?a=1&b=x+y']),
++    (['HEAD', URL], ['--head', URL]),
++    (['DELETE', URL], ['-X', 'DELETE', URL]),
++    (['POST', URL], ['-X', 'POST', URL]),
++    ([URL, "name=it's"], [URL, *JSON_HEADERS, '-d', '{"name": "it\'s"}']),
++    (['PUT', URL, 'a:=1'], ['-X', 'PUT', URL, *JSON_HEADERS, '-d', '{"a": 1}']),
++    (['--form', URL, 'a=1', 'b= &'], [URL, '-d', 'a=1&b=+%26']),
++    (['--raw', '@x', URL], [URL, *JSON_HEADERS, '--data-raw', '@x']),
++    ([URL, 'X-A:1', 'X-A:2', 'X-B;'], [URL, '-H', 'X-A: 1', '-H', 'X-A: 2', '-H', 'X-B;']),
++    ([URL, 'User-Agent:', 'Accept:'], [URL, '-H', 'User-Agent:', '-H', 'Accept:']),
++    ([URL, 'Host:example.org'], [URL, '-H', 'Host: example.org']),
++])
++def test_request(args, expected):
++    assert to_curl(*args) == expected
++
++
++@pytest.mark.parametrize('args, expected', [
++    (['-a', 'user:p w'], ['-u', 'user:p w']),
++    (['-A', 'digest', '-a', 'user:pw'], ['--digest', '-u', 'user:pw']),
++    (['-A', 'bearer', '-a', 'tok'], ['-H', 'Authorization: Bearer tok']),
++])
++def test_auth(args, expected):
++    assert to_curl(*args, URL) == [URL, *expected]
++
++
++def test_auth_in_url_and_note():
++    env = MockEnvironment()
++    r = http('--curl', '--timeout=0', 'http://user:pw@example.org/', env=env)
++    assert r == 'curl http://example.org/ -u user:pw\n'
++    assert r.stderr == 'http: note: the command contains your credentials\n'
++
++
++@pytest.mark.parametrize('args, expected', [
++    (['--follow'], ['-L']),
++    (['--follow', '--max-redirects=5'], ['-L', '--max-redirs', '5']),
++    (['--verify=no'], ['-k']),
++    (['--verify=ca.pem'], ['--cacert', 'ca.pem']),
++    (['--timeout=2.5'], ['--connect-timeout', '2.5']),
++    (['--proxy=http:http://localhost:8080'], ['-x', 'http://localhost:8080']),
++    (['--proxy=https:http://localhost:8080'], []),
++    (['--ssl=tls1.2'], ['--tlsv1.2', '--tls-max', '1.2']),
++    (['--download'], ['-OJ']),
++])
++def test_transport(args, expected):
++    assert to_curl(*args, URL) == [URL, *expected]
++
++
++def test_path_as_is():
++    url = URL + '/{a}/../[1]'
++    assert to_curl('--path-as-is', url) == [
++        URL + '/%7Ba%7D/../%5B1%5D', '--path-as-is'
++    ]
++
++
++def test_output_file_is_left_alone(tmp_path):
++    path = tmp_path / 'out.txt'
++    path.write_text('keep')
++    assert to_curl('-o', str(path), URL) == [URL, '-o', str(path)]
++    assert path.read_text() == 'keep'
++
++
++def test_files():
++    assert to_curl(URL, f'@{JSON_FILE_PATH}')[-2:] == [
++        '--data-binary', f'@{JSON_FILE_PATH}'
++    ]
++    assert to_curl('--form', URL, f'f@{FILE_PATH}', 'a=1', 'b=<;') == [
++        URL,
++        '-F', f'f=@{FILE_PATH};type=text/plain',
++        '-F', 'a=1',
++        '--form-string', 'b=<;',
++    ]
++
++
++def test_stdin():
++    env = MockEnvironment(stdin=StdinBytesIO(b'{"a": 1}\n'), stdin_isatty=False)
++    assert to_curl(URL, env=env)[-2:] == ['-d', '{"a": 1}\n']
++    env = MockEnvironment(stdin=StdinBytesIO(b'\xff\0'), stdin_isatty=False)
++    assert to_curl(URL, env=env)[-2:] == ['--data-binary', '@-']
++
++
++def test_session_is_applied_but_not_saved(tmp_path):
++    path = tmp_path / 'session.json'
++    http('--offline', f'--session={path}', '-a', 'user:pw', URL, 'X-A:1', 'Cookie:c=d')
++    before = path.read_text()
++    assert to_curl(f'--session={path}', URL, 'X-B:2') == [
++        URL, '-u', 'user:pw', '-H', 'Cookie: c=d', '-H', 'X-A: 1', '-H', 'X-B: 2',
++    ]
++    assert path.read_text() == before
++
++
++@pytest.mark.parametrize('args', [
++    ['--compress', URL, 'a=b'],
++    ['HEAD', URL, 'a=b'],
++])
++def test_unsupported(args):
++    r = http('--curl', *args, tolerate_error_exit_status=True)
++    assert r.exit_status == ExitStatus.ERROR
++
++
++@pytest.mark.skipif(is_windows or not shutil.which('curl'), reason='needs curl')
++@pytest.mark.parametrize('args', [
++    [URL, 'a==1', 'b==x y&z'],
++    [URL, 'name=it\'s "quoted" $HOME `id` \\ \n!', 'n:=[1, null]', 'X-Test:ünï'],
++    ['--form', URL, 'a=1 2', 'b=é&', 'a=3'],
++    ['--form', URL, f'f@{FILE_PATH}', f'g@{BIN_FILE_PATH}', 'a=<x;type=y', 'b=é'],
++    ['--multipart', URL, 'a=b'],
++    [URL, f'@{BIN_FILE_PATH}'],
++    ['-a', 'user:p$w', URL, 'Cookie:a=b; c=d'],
++])
++def test_curl_sends_the_same_request(httpbin, args):
++    url = httpbin + '/anything'
++    args = [url if arg == URL else arg for arg in args]
++    expected = http(*args).json
++    command = str(http('--curl', *args))
++    actual = json.loads(subprocess.run(
++        ['sh', '-c', command],
++        stdout=subprocess.PIPE,
++        check=True,
++        env={'PATH': os.environ['PATH']},
++    ).stdout)
++    for response in [expected, actual]:
++        headers = response['headers']
++        for name in ['User-Agent', 'Accept-Encoding', 'Connection', 'Content-Length']:
++            headers.pop(name, None)
++        content_type = headers.get('Content-Type', '')
++        if content_type:
++            headers['Content-Type'] = content_type.split('; ')[0]
++    assert actual == expected

@@ -1,0 +1,116 @@
+{
+  "apexMod": 2,
+  "minEngine": "0.1.0",
+  "madeWith": "0.4.0-rc.6",
+  "id": "curl-command",
+  "title": "I want --curl to print any HTTPie request as a curl command I can send to…",
+  "app": "httpie/cli",
+  "upstream": "https://github.com/httpie/cli",
+  "base": {
+    "ref": "3.2.4",
+    "sha": "2105caa49bae87c5809c274e407619a0de2639d1"
+  },
+  "requires": [],
+  "checks": [
+    {
+      "name": "curl-command",
+      "run": ".apex/venv/bin/python \"$MODJOLT_CHECKS/curl_command.py\"",
+      "timeout": 120
+    },
+    {
+      "name": "same-request",
+      "run": ".apex/venv/bin/python \"$MODJOLT_CHECKS/same_request.py\"",
+      "timeout": 120
+    },
+    {
+      "name": "stock-unchanged",
+      "run": ".apex/venv/bin/python \"$MODJOLT_CHECKS/stock_unchanged.py\"",
+      "timeout": 120
+    }
+  ],
+  "files": [
+    "CHANGELOG.md",
+    "docs/README.md",
+    "extras/httpie-completion.fish",
+    "extras/man/http.1",
+    "extras/man/https.1",
+    "httpie/cli/argparser.py",
+    "httpie/cli/definition.py",
+    "httpie/client.py",
+    "httpie/core.py",
+    "httpie/output/curl.py",
+    "tests/test_curl.py"
+  ],
+  "guards": [
+    "stock-unchanged"
+  ],
+  "evidence": {
+    "state": "verified",
+    "proven": [
+      "curl-command",
+      "same-request"
+    ],
+    "guards": [
+      "stock-unchanged"
+    ],
+    "on": {
+      "version": "3.2.4",
+      "commit": "2105caa49bae87c5809c274e407619a0de2639d1",
+      "os": "darwin-arm64",
+      "osVersion": "27.3",
+      "date": "2026-12-17"
+    },
+    "record": {
+      "status": "verified",
+      "state": "verified",
+      "ref": "3.2.4",
+      "commit": "2105caa49bae87c5809c274e407619a0de2639d1",
+      "content": "4eb7f4484d528606054d1e64476cb41fe0b16f2906e2821258ede66c7a2992b5",
+      "refKind": "tag",
+      "env": {
+        "os": "darwin",
+        "arch": "arm64",
+        "where": "host",
+        "osVersion": "27.3"
+      },
+      "checks": [
+        {
+          "name": "curl-command",
+          "role": "proof",
+          "result": "pass"
+        },
+        {
+          "name": "same-request",
+          "role": "proof",
+          "result": "pass"
+        },
+        {
+          "name": "stock-unchanged",
+          "role": "guard",
+          "result": "pass"
+        }
+      ],
+      "date": "2026-12-17",
+      "exact": true
+    }
+  },
+  "setup": {
+    "install": "uv venv -q --clear -p /usr/bin/python3 .apex/venv && uv pip install -q -p .apex/venv/bin/python -e .",
+    "hints": [
+      "Python runs from the private environment: .apex/venv/bin/python"
+    ],
+    "test": ".apex/venv/bin/python -m pytest -q",
+    "run": "{copy}/.apex/venv/bin/http"
+  },
+  "hash": "4eb7f4484d528606054d1e64476cb41fe0b16f2906e2821258ede66c7a2992b5",
+  "listing": {
+    "description": "I want --curl to print any HTTPie request as a curl command I can send to…, for httpie/cli 3.2.4. Community mod. Not reviewed by ModJolt. Runs on macOS. Linux not recorded.",
+    "topics": [
+      "vibe-modding",
+      "modjolt-mod",
+      "cli-mod",
+      "cli",
+      "python"
+    ]
+  }
+}
