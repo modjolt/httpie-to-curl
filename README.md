@@ -86,7 +86,7 @@ Quotes, spaces, `$`, new lines and non-English text are quoted so that the shell
 
 **Other ways to do this.** [curl2httpie](https://github.com/dcb9/curl2httpie) converts commands in both directions without changing HTTPie. It works from the text of the command, so it does not know your sessions and defaults. HTTPie's own desktop and web apps can export curl too.
 
-To go back, install `httpie==3.2.4` the same way.
+To go back: `uv tool install --force httpie`, `pipx install --force httpie`, or `pip install --force-reinstall --no-deps httpie==3.2.4`.
 
 **Create.** Ask Claude to extend this mod and keep these checks. That stays on your machine until you share it.
 
