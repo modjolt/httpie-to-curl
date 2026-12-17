@@ -23,11 +23,12 @@ jobs:
           git -C app fetch -q --depth 1 https://github.com/httpie/cli.git 2105caa49bae87c5809c274e407619a0de2639d1
           git -C app checkout -q FETCH_HEAD
           test "$(git -C app rev-parse HEAD)" = 2105caa49bae87c5809c274e407619a0de2639d1
+      # The version is also a part of the User-Agent, so it must not say "curl": some sites answer curl differently.
       - name: Apply the patch
         run: |
           git -C app apply "$PWD/mod/curl-command/patch.diff"
-          sed -i "s/^__version__ = '3.2.4'$/__version__ = '3.2.4+curl.1'/" app/httpie/__init__.py
-          grep -F "'3.2.4+curl.1'" app/httpie/__init__.py
+          sed -i "s/^__version__ = '3.2.4'$/__version__ = '3.2.4+modjolt.1'/" app/httpie/__init__.py
+          grep -F "'3.2.4+modjolt.1'" app/httpie/__init__.py
       - name: Build
         run: |
           python3 -m pip wheel --quiet --no-deps --wheel-dir dist ./app

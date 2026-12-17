@@ -14,21 +14,21 @@ Add `--curl` to any HTTPie command, and it prints the same request as a curl com
 **Try it now**, without installing anything, if you have [uv](https://docs.astral.sh/uv/):
 
 ```bash
-uvx --from https://github.com/modjolt/httpie-to-curl/releases/download/v1/httpie-3.2.4+curl.1-py3-none-any.whl http --curl pie.dev/post name=Dana
+uvx --from https://github.com/modjolt/httpie-to-curl/releases/download/v2/httpie-3.2.4+modjolt.1-py3-none-any.whl http --curl pie.dev/post name=Dana
 ```
 
 **Install it** with uv, pipx or pip:
 
 ```bash
-uv tool install --force https://github.com/modjolt/httpie-to-curl/releases/download/v1/httpie-3.2.4+curl.1-py3-none-any.whl
+uv tool install --force https://github.com/modjolt/httpie-to-curl/releases/download/v2/httpie-3.2.4+modjolt.1-py3-none-any.whl
 ```
 
 ```bash
-pipx install --force https://github.com/modjolt/httpie-to-curl/releases/download/v1/httpie-3.2.4+curl.1-py3-none-any.whl
+pipx install --force https://github.com/modjolt/httpie-to-curl/releases/download/v2/httpie-3.2.4+modjolt.1-py3-none-any.whl
 ```
 
 ```bash
-pip install https://github.com/modjolt/httpie-to-curl/releases/download/v1/httpie-3.2.4+curl.1-py3-none-any.whl
+pip install https://github.com/modjolt/httpie-to-curl/releases/download/v2/httpie-3.2.4+modjolt.1-py3-none-any.whl
 ```
 
 Everything else is the HTTPie you know.
