@@ -3,7 +3,7 @@
 <!-- modjolt:generated start -->
 <img src="images/modjolt-mark.png" alt="ModJolt" width="160">
 
-**Official ModJolt mod.** Not endorsed by HTTPie.
+**Official [ModJolt](https://github.com/modjolt/modjolt) mod.** ModJolt: you describe the feature you want in an app, Claude Code builds it, and ModJolt keeps it working when the app updates. Not endorsed by HTTPie.
 
 ![A terminal: http --curl PUT with a header and two JSON fields prints a curl command with the same method, headers and JSON body](images/http-curl.gif)
 
